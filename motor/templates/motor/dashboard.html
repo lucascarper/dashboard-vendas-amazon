@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Vendas — Amazon Sale Report</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f1115;
+            --card-bg: #171a21;
+            --border: #262b36;
+            --text: #e6e8ec;
+            --muted: #9aa3b2;
+            --accent: #4f8cff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 32px;
+        }
+        header { margin-bottom: 28px; }
+        header h1 { margin: 0 0 4px; font-size: 1.6rem; }
+        header p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+        .kpi-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px 20px;
+        }
+        .kpi-card .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+        .kpi-card .value { font-size: 1.6rem; font-weight: 600; margin-top: 6px; }
+
+        .charts {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+            gap: 16px;
+        }
+        .chart-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px 20px;
+        }
+        .chart-card h2 { margin: 0 0 12px; font-size: 1rem; color: var(--text); }
+        .chart-card canvas { max-height: 320px; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Dashboard de Vendas — Amazon Sale Report</h1>
+        <p>Pipeline: CSV bruto → ETL (pandas) → SQLite (Django ORM) → dashboard (Chart.js)</p>
+    </header>
+
+    <section class="kpis">
+        <div class="kpi-card">
+            <div class="label">Faturamento total</div>
+            <div class="value">₹ {{ total_revenue|floatformat:2 }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Pedidos</div>
+            <div class="value">{{ total_orders }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Ticket médio</div>
+            <div class="value">₹ {{ avg_ticket|floatformat:2 }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Taxa de cancelamento</div>
+            <div class="value">{{ cancel_rate|floatformat:1 }}%</div>
+        </div>
+    </section>
+
+    <section class="charts">
+        <div class="chart-card">
+            <h2>Faturamento por mês</h2>
+            <canvas id="revenueByMonthChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h2>Status dos pedidos</h2>
+            <canvas id="statusChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h2>Top categorias por faturamento</h2>
+            <canvas id="categoriesChart"></canvas>
+        </div>
+        <div class="chart-card">
+            <h2>Top estados por faturamento</h2>
+            <canvas id="statesChart"></canvas>
+        </div>
+    </section>
+
+    {{ revenue_by_month|json_script:"revenue-by-month-data" }}
+    {{ top_categories|json_script:"top-categories-data" }}
+    {{ top_states|json_script:"top-states-data" }}
+    {{ status_breakdown|json_script:"status-breakdown-data" }}
+
+    <script>
+        const revenueByMonth = JSON.parse(document.getElementById("revenue-by-month-data").textContent);
+        const topCategories = JSON.parse(document.getElementById("top-categories-data").textContent);
+        const topStates = JSON.parse(document.getElementById("top-states-data").textContent);
+        const statusBreakdown = JSON.parse(document.getElementById("status-breakdown-data").textContent);
+
+        const gridColor = "#262b36";
+        const textColor = "#9aa3b2";
+        Chart.defaults.color = textColor;
+        Chart.defaults.borderColor = gridColor;
+
+        new Chart(document.getElementById("revenueByMonthChart"), {
+            type: "line",
+            data: {
+                labels: revenueByMonth.map(r => r.label),
+                datasets: [{
+                    label: "Faturamento (₹)",
+                    data: revenueByMonth.map(r => r.revenue),
+                    borderColor: "#4f8cff",
+                    backgroundColor: "rgba(79, 140, 255, 0.15)",
+                    fill: true,
+                    tension: 0.3,
+                }],
+            },
+            options: { plugins: { legend: { display: false } } },
+        });
+
+        new Chart(document.getElementById("statusChart"), {
+            type: "doughnut",
+            data: {
+                labels: statusBreakdown.map(r => r.label),
+                datasets: [{
+                    data: statusBreakdown.map(r => r.count),
+                    backgroundColor: [
+                        "#4f8cff", "#7c5cff", "#ff6b6b", "#ffb84f",
+                        "#4fd0e0", "#a3e04f", "#e04f9c", "#8894a8",
+                    ],
+                }],
+            },
+            options: { plugins: { legend: { position: "right" } } },
+        });
+
+        new Chart(document.getElementById("categoriesChart"), {
+            type: "bar",
+            data: {
+                labels: topCategories.map(r => r.label),
+                datasets: [{
+                    label: "Faturamento (₹)",
+                    data: topCategories.map(r => r.revenue),
+                    backgroundColor: "#7c5cff",
+                }],
+            },
+            options: { indexAxis: "y", plugins: { legend: { display: false } } },
+        });
+
+        new Chart(document.getElementById("statesChart"), {
+            type: "bar",
+            data: {
+                labels: topStates.map(r => r.label),
+                datasets: [{
+                    label: "Faturamento (₹)",
+                    data: topStates.map(r => r.revenue),
+                    backgroundColor: "#4fd0e0",
+                }],
+            },
+            options: { indexAxis: "y", plugins: { legend: { display: false } } },
+        });
+    </script>
+</body>
+</html>
